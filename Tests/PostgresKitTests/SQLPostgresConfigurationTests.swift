@@ -1,3 +1,5 @@
+import Logging
+import NIOCore
 import PostgresKit
 import Testing
 
@@ -74,6 +76,30 @@ struct SQLPostgresConfigurationTests {
         #expect(throws: (any Error).self, "should fail when authority missing") { try SQLPostgresConfiguration(url: "postgres+uds:///tmp/postgres.sock") }
         #expect(throws: (any Error).self, "should fail when path missing") { try SQLPostgresConfiguration(url: "postgres+uds://username@localhost/") }
         #expect(throws: (any Error).self, "should fail when authority not localhost or empty") { try SQLPostgresConfiguration(url: "postgres+uds://username@remotehost/tmp") }
+    }
+
+    @Test
+    func passwordProviderInvokedOnConnection() async throws {
+        final class CallCounter: @unchecked Sendable {
+            var count = 0
+        }
+        let counter = CallCounter()
+        var configuration = SQLPostgresConfiguration.test
+        let password = configuration.coreConfiguration.password
+        configuration.passwordProvider = { _ in
+            counter.count += 1
+            return password
+        }
+        let source = PostgresConnectionSource(sqlConfiguration: configuration)
+
+        await #expect(throws: Never.self) {
+            let conn = try await source.makeConnection(
+                logger: .init(label: "test"),
+                on: MultiThreadedEventLoopGroup.singleton.any()
+            ).get()
+            #expect(counter.count == 1)
+            try await conn.close()
+        }
     }
 
     init() {

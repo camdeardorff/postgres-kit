@@ -226,6 +226,37 @@ struct PostgresKitTests {
         #expect(try PostgresDataTranslation.decode(URL.self, from: .init(with: encodedBroken), in: .default) == url)
     }
 
+    @Test
+    func passwordProviderWithConnectionPool() async throws {
+        final class CallCounter: @unchecked Sendable {
+            var count = 0
+        }
+        let counter = CallCounter()
+        var configuration = SQLPostgresConfiguration.test
+        let password = configuration.coreConfiguration.password
+        configuration.passwordProvider = { _ in
+            counter.count += 1
+            return password
+        }
+        let source = PostgresConnectionSource(sqlConfiguration: configuration)
+        let pool = EventLoopGroupConnectionPool(
+            source: source,
+            maxConnectionsPerEventLoop: 1,
+            on: MultiThreadedEventLoopGroup.singleton
+        )
+
+        await #expect(throws: Never.self) {
+            let eventLoop = MultiThreadedEventLoopGroup.singleton.any()
+            for _ in 0..<5 {
+                try await pool.pool(for: eventLoop).withConnection(logger: .init(label: "test")) { conn in
+                    conn.query("SELECT 1", logger: .init(label: "test")).map { _ in }
+                }.get()
+            }
+            #expect(counter.count < 5)
+        }
+        try await pool.shutdownAsync()
+    }
+
     var eventLoop: any EventLoop {
         MultiThreadedEventLoopGroup.singleton.any()
     }

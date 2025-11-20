@@ -19,9 +19,14 @@ public struct PostgresConnectionSource: ConnectionPoolSource {
         logger: Logger,
         on eventLoop: any EventLoop
     ) -> EventLoopFuture<PostgresConnection> {
+        var config = self.sqlConfiguration.coreConfiguration
+        if let passwordProvider = self.sqlConfiguration.passwordProvider {
+            config.password = passwordProvider(logger)
+        }
+
         let connectionFuture = PostgresConnection.connect(
             on: eventLoop,
-            configuration: self.sqlConfiguration.coreConfiguration,
+            configuration: config,
             id: Self.idGenerator.withLockedValue {
                 $0 += 1
                 return $0

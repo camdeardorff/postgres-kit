@@ -1,7 +1,11 @@
 import Foundation
+import Logging
 import NIOCore
 import NIOSSL
 import PostgresNIO
+
+/// Closure that provides a password (or token) just before establishing a new Postgres connection.
+public typealias PostgresPasswordProvider = @Sendable (Logger) -> String?
 
 /// Provides configuration paramters for establishing PostgreSQL database connections.
 public struct SQLPostgresConfiguration: Sendable {
@@ -14,6 +18,10 @@ public struct SQLPostgresConfiguration: Sendable {
 
     /// Optional `search_path` to set on new connections.
     public var searchPath: [String]?
+
+    /// Optional password provider for dynamic credential refresh (e.g., rotating tokens).
+    /// If provided, this closure is called each time a new physical connection is established.
+    public var passwordProvider: PostgresPasswordProvider?
 
     /// Create a ``SQLPostgresConfiguration`` from a string containing a properly formatted URL.
     ///
